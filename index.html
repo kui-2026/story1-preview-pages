@@ -64,7 +64,8 @@ async function unlock(password){
  const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
  const page=await new Response(stream).text();
  if(!/^\s*<!doctype html>/i.test(page))throw new Error("invalid");
- return page;
+ const mobileFrameStyle='<style id="mobile-frame-adjustment">@media (max-width:560px){.stage{padding:18px clamp(22px,7vw,30px)!important}}</style>';
+ return page.replace(/<\/head>/i,mobileFrameStyle+"</head>");
 }
 form.addEventListener("submit",async event=>{
  event.preventDefault();
