@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F8F1D5">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet">
+<meta name="bingbot" content="noindex, nofollow, noarchive, nosnippet">
+<meta name="referrer" content="no-referrer">
+<title>Story 1 · Preview</title>
+<style>
+:root{--dots:#F8F1D5;--dot:#FFF;--paper:#FFFDF8;--ink:#38352F;--accent:#A65F4D}
+*{box-sizing:border-box}
+html,body{min-height:100%;margin:0}
+body{background-color:var(--dots);background-image:radial-gradient(circle,var(--dot) 2px,transparent 2.65px);background-size:32px 32px;color:var(--ink);font-family:"Songti SC","STSong","SimSun","Noto Serif CJK SC","Source Han Serif SC","AR PL New Sung",serif;-webkit-font-smoothing:antialiased}
+.stage{min-height:100svh;padding:clamp(18px,4vw,38px);display:flex;align-items:center;justify-content:center}
+.paper{width:min(100%,760px);min-height:min(560px,calc(100svh - 36px));background:var(--paper);padding:clamp(28px,6vw,58px);display:flex;align-items:center;justify-content:center}
+.gate{width:min(100%,360px);text-align:center}
+.gate-title{margin:0 0 30px;font-size:1.2rem;font-weight:400;letter-spacing:.06em}
+.password{display:block;width:100%;height:46px;border:0;border-radius:2px;outline:none;background:#F5F0E6;padding:0 14px;color:var(--ink);font:inherit;font-size:1rem;text-align:center}
+.password:focus{box-shadow:0 0 0 1px #E6BEB0}
+.enter{display:inline-block;margin-top:22px;border:0;background:transparent;color:var(--accent);font:inherit;font-size:1rem;padding:8px 26px;cursor:pointer}
+.enter:disabled{opacity:.55;cursor:wait}
+.error{min-height:1.6em;margin:13px 0 0;color:var(--accent);font-size:.9rem}
+@media(max-width:560px){.stage{padding:18px}.paper{min-height:calc(100svh - 36px)}}
+</style>
+</head>
+<body>
+<main class="stage">
+<section class="paper" aria-label="Story 1">
+<form class="gate" id="gate">
+<h1 class="gate-title">Story 1 · Preview</h1>
+<input class="password" id="password" type="password" autocomplete="current-password" placeholder="请输入体验密码" aria-label="体验密码" required>
+<button class="enter" id="enter" type="submit">进入</button>
+<p class="error" id="error" role="alert" aria-live="polite"></p>
+</form>
+</section>
+</main>
+<script>
+(() => {
+"use strict";
+const ITERATIONS=600000;
+const form=document.getElementById("gate");
+const passwordInput=document.getElementById("password");
+const enterButton=document.getElementById("enter");
+const error=document.getElementById("error");
+function decodeBase64(text){
+ const binary=atob(text.replace(/\s+/g,""));
+ const bytes=new Uint8Array(binary.length);
+ for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+ return bytes;
+}
+async function unlock(password){
+ if(!window.crypto?.subtle||typeof DecompressionStream==="undefined")throw new Error("unsupported");
+ const response=await fetch(new URL("story.enc",document.baseURI),{cache:"no-store"});
+ if(!response.ok)throw new Error("unavailable");
+ const packed=decodeBase64(await response.text());
+ if(packed.length<45)throw new Error("invalid");
+ const salt=packed.slice(0,16),iv=packed.slice(16,28),encrypted=packed.slice(28);
+ const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveKey"]);
+ const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:ITERATIONS,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["decrypt"]);
+ const compressed=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,encrypted);
+ const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
+ const page=await new Response(stream).text();
+ if(!/^\s*<!doctype html>/i.test(page))throw new Error("invalid");
+ return page;
+}
+form.addEventListener("submit",async event=>{
+ event.preventDefault();
+ const password=passwordInput.value;
+ if(!password)return;
+ enterButton.disabled=true;error.textContent="";enterButton.textContent="正在打开…";
+ try{
+  const page=await unlock(password);
+  document.open();document.write(page);document.close();
+ }catch(err){
+  error.textContent=err&&err.message==="unavailable"?"暂时无法读取体验文件，请刷新后重试。":err&&err.message==="unsupported"?"当前浏览器不支持安全解密，请换用较新的浏览器。":"密码不正确，请再试一次。";
+  passwordInput.value="";passwordInput.focus();enterButton.disabled=false;enterButton.textContent="进入";
+ }
+});
+})();
+</script>
+</body>
+</html>
